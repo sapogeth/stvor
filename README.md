@@ -2,10 +2,12 @@
 
 **Ilyazh-Web3E2E Protocol v0.8**
 
+**Project history.** This repository preserves the 2025–26 browser messaging prototype. The later Stvor agent-payment verifier lives in [stvor-hq/core](https://github.com/stvor-hq/core). Its [documentation site source](https://github.com/sapogeth/pr_stvor) and [hackathon demo](https://github.com/sapogeth/nous-stvor) are separate repositories. The messaging specification is an [IACR ePrint preprint](https://eprint.iacr.org/2025/1713).
+
 This repository contains a research prototype investigating **mandated re-encapsulation policies** for hybrid post-quantum key exchange in browser-based end-to-end encrypted messaging systems.
 
 > ⚠️ **CRITICAL ARCHITECTURAL ASSUMPTIONS:**  
-> This system's security depends on architectural constraints that are NOT cryptographically enforced. Production deployment requires explicit acceptance of documented residual risks. See [ARCHITECTURAL_ASSUMPTIONS.md](ARCHITECTURAL_ASSUMPTIONS.md) for full details.
+> This system's security depends on architectural constraints that are NOT cryptographically enforced. Production deployment requires explicit acceptance of documented residual risks. See [THREAT_MODEL.md](THREAT_MODEL.md) for full details.
 >
 > **Key Constraints:**
 > - **Next.js API Mediation Required:** httpOnly cookie protection only works when relay accessed via same-origin API routes
@@ -13,7 +15,7 @@ This repository contains a research prototype investigating **mandated re-encaps
 > - **Relay Metadata Visibility:** Relay server observes ALL communication metadata (sender, receiver, timestamps, message sizes)
 > - **TOFU Trust Model:** Relay identity verified on first connection only (no external PKI)
 >
-> **Security Grade:** B+ (82/100) — See [SECURITY_ALIGNMENT_CORRECTIONS.md](SECURITY_ALIGNMENT_CORRECTIONS.md) for scoring methodology.
+> **Review status:** Experimental research. See the [threat model](THREAT_MODEL.md) and [security policy](SECURITY.md).
 
 ---
 
@@ -51,7 +53,7 @@ This provides **cryptographic evidence of key rotation**, allowing detection of 
 Full implementation using Web Crypto API + WASM (mlkem-wasm, mldsa-wasm):
 - **Zero server trust**: Private keys never leave browser (IndexedDB storage with Argon2id encryption)
 - **Stateless relay architecture**: Server stores only public prekeys and encrypted payloads
-- **42,572 lines** of production-grade TypeScript with strict type safety
+- TypeScript browser client and protocol implementation
 
 ---
 
@@ -380,7 +382,7 @@ NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=...   # Clerk auth (user management)
 **Note:** This is a **research prototype**. Production deployment requires:
 1. Professional security audit (cryptographic implementation review, side-channel analysis)
 2. Threat model validation for your deployment context
-3. Explicit acceptance of architectural assumptions (see [ARCHITECTURAL_ASSUMPTIONS.md](ARCHITECTURAL_ASSUMPTIONS.md))
+3. Explicit acceptance of architectural assumptions (see [THREAT_MODEL.md](THREAT_MODEL.md))
 4. Verification of Next.js API route mediation (httpOnly cookie protection depends on this)
 5. Implementation of metadata privacy measures (Tor, mixnets) if required
 6. User education on safety number verification and TOFU trust model
@@ -398,12 +400,12 @@ NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=...   # Clerk auth (user management)
 - ⚠️ **Performance Benchmarks:** Qualitative analysis complete, quantitative comparison with Signal/PQXDH pending
 
 ### Known Limitations
-1. **Test Coverage:** 800 lines of tests vs. 42,572 lines of code (~1.9% coverage by lines, but focused on protocol invariants)
+1. **Test Coverage:** The repository includes targeted protocol tests. A measured coverage percentage is unavailable.
 2. **Side-Channel Resistance:** No constant-time guarantees for WASM cryptographic operations (depends on mlkem-wasm/mldsa-wasm implementations - formal audit required)
-3. **Metadata Leakage:** Relay server observes ALL communication metadata - sender ID, recipient ID, timestamps, message sizes (HIGH severity, CANNOT FIX in honest-but-curious model - see [ARCHITECTURAL_ASSUMPTIONS.md §A6](ARCHITECTURAL_ASSUMPTIONS.md#a6-metadata-leakage-cannot-fix))
-4. **localStorage Seed Extractability:** Keystore encryption key stored in localStorage (XSS attacks can compromise - see [ARCHITECTURAL_ASSUMPTIONS.md §A2](ARCHITECTURAL_ASSUMPTIONS.md#a2-localstorage-seed-extractability-acknowledged))
-5. **httpOnly Cookie Dependency:** JWT protection requires Next.js API route mediation (architectural assumption, NOT cryptographically enforced - see [ARCHITECTURAL_ASSUMPTIONS.md §A1](ARCHITECTURAL_ASSUMPTIONS.md#a1-nextjs-api-route-mediation-mandatory))
-6. **TOFU Trust Model:** Relay identity verified on first connection only (no external PKI or key transparency log - see [ARCHITECTURAL_ASSUMPTIONS.md §A3](ARCHITECTURAL_ASSUMPTIONS.md#a3-relay-identity-tofu-acknowledged))
+3. **Metadata Leakage:** Relay server observes ALL communication metadata - sender ID, recipient ID, timestamps, message sizes (HIGH severity, CANNOT FIX in honest-but-curious model - see [threat model](THREAT_MODEL.md))
+4. **localStorage Seed Extractability:** Keystore encryption key stored in localStorage (see [security documentation](SECURITY.md))
+5. **httpOnly Cookie Dependency:** JWT protection requires Next.js API route mediation (architectural assumption, NOT cryptographically enforced - see [security documentation](SECURITY.md))
+6. **TOFU Trust Model:** Relay identity verified on first connection only (no external PKI or key transparency log - see [threat model](THREAT_MODEL.md))
 7. **Group Messaging:** Implemented but not optimized (sender keys protocol, but no efficient member updates)
 8. **Standardization Risk:** ML-KEM-768 and ML-DSA-65 are new NIST standards (August 2024), require long-term cryptanalysis
 
@@ -431,7 +433,7 @@ This project implements **three peer-reviewed research works** from KAIST's NetS
 **Problem Addressed:** Network-level partitioning attacks where adversaries hijack routing to isolate victims from honest network participants. Originally demonstrated against Bitcoin P2P network, the attack pattern applies to any relay-based messaging system.
 
 **Implementation in Stvor:**
-- **RelayPinner class** ([packages/crypto/src/defense-in-depth.ts:70](packages/crypto/src/defense-in-depth.ts:70)) implements Signed Relay Identity verification
+- **RelayPinner class** ([packages/crypto/src/defense-in-depth.ts:70](packages/crypto/src/defense-in-depth.ts#L70)) implements Signed Relay Identity verification
 - Challenge-response protocol using Ed25519 signatures separate from TLS
 - Backup relay support for resilience against single-point-of-failure attacks
 - See: [apps/web/lib/relay-identity.ts](apps/web/lib/relay-identity.ts) for client-side verification
@@ -445,10 +447,10 @@ This project implements **three peer-reviewed research works** from KAIST's NetS
 **Problem Addressed:** Even encrypted traffic reveals information through packet sizes and timing patterns. Attackers can infer message content, user behavior, and communication patterns from encrypted metadata.
 
 **Implementation in Stvor:**
-- **Message padding module** ([packages/crypto/src/defense-in-depth.ts:354](packages/crypto/src/defense-in-depth.ts:354)) implements constant-size block padding
+- **Message padding module** ([packages/crypto/src/defense-in-depth.ts:354](packages/crypto/src/defense-in-depth.ts#L354)) implements constant-size block padding
 - `padMessage()` function pads messages to 256-byte blocks with random jitter (±10%)
 - Padding applied before encryption to hide message boundaries
-- See: [encryptWithPadding()](packages/crypto/src/defense-in-depth.ts:492) for integrated encryption+padding
+- See: [encryptWithPadding()](packages/crypto/src/defense-in-depth.ts#L492) for integrated encryption+padding
 
 **Security Impact:** Prevents traffic analysis attacks that infer message content from encrypted packet sizes. Random jitter further obscures timing patterns.
 
@@ -488,11 +490,11 @@ MIT License (see `LICENSE` file)
 **Note:** This is a **research prototype** for educational purposes. Production deployment **strongly discouraged** without:
 1. Professional security audit (cryptographic implementation review, penetration testing, side-channel analysis)
 2. Legal review of data protection compliance
-3. Explicit acceptance of residual risks documented in [ARCHITECTURAL_ASSUMPTIONS.md](ARCHITECTURAL_ASSUMPTIONS.md) and [SECURITY_ALIGNMENT_CORRECTIONS.md](SECURITY_ALIGNMENT_CORRECTIONS.md)
+3. Explicit acceptance of residual risks documented in [THREAT_MODEL.md](THREAT_MODEL.md) and [SECURITY.md](SECURITY.md)
 4. Implementation of strict Content Security Policy (CSP) to mitigate XSS risks
 5. User disclosure of localStorage seed extractability and metadata leakage constraints
 
-**Security Grade:** B+ (82/100) — Production-capable with documented residual risks, NOT enterprise-grade without additional hardening. See [SECURITY_ALIGNMENT_CORRECTIONS.md](SECURITY_ALIGNMENT_CORRECTIONS.md) for detailed risk assessment.
+**Use for research and evaluation.**
 
 ---
 
